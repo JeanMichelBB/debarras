@@ -3,6 +3,7 @@
   --ground: #131c29;
   --raised: #1c2a3b;
   --line: #2b3c52;
+  --sheet: #182436; /* sheets sit a little lighter than the page */
   --fill: #243449; /* controls: a lighter fill instead of an outline */
   --text: #e7ecf2;
   --muted: #8a9bb0;
@@ -217,7 +218,8 @@ select {
 .sheet-backdrop { position: absolute; inset: 0; }
 .sheet {
   position: relative; width: 100%; max-width: 640px; max-height: min(92dvh, calc(100dvh - var(--head-h, var(--top-h)) - 12px)); display: flex; flex-direction: column;
-  background: var(--ground); border: 0; border-radius: 18px 18px 0 0;
+  --raised: #202f45; --fill: #283a52; /* cards and controls inside a sheet stay lighter than the sheet */
+  background: var(--sheet); border: 0; border-radius: 18px 18px 0 0;
   box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.28); /* no outline: a soft shadow lifts the sheet off the page */
   outline: none;
 }
@@ -225,7 +227,7 @@ select {
 /* The glass is its own layer that runs a little past the header and fades out, so there is no hard line under it. */
 .sheet__top::before {
   content: ''; position: absolute; z-index: -1; top: 0; left: 0; right: 0; bottom: -22px; border-radius: 18px 18px 0 0; pointer-events: none;
-  background: rgba(19, 28, 41, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  background: rgba(24, 36, 54, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   /* no saturate: it turned the plain sheet color bluer, so the header looked like another color where nothing is behind it */
 }
