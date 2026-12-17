@@ -73,3 +73,18 @@ def test_ics_escapes_and_folds_long_lines():
         assert len(line.encode()) <= 75
     unfolded = text.replace("\r\n ", "")
     assert "SUMMARY:A\\, B\; C\\nD " in unfolded
+
+
+def test_feed_adds_the_next_episode_of_series_still_watching(client, user, monkeypatch):
+    async def details(db, media_type, tmdb_id, lang="en", hi=False):
+        nxt = {"air_date": day(5), "season_number": 2, "episode_number": 4} if tmdb_id == 7 else {"air_date": day(-3)}
+        return {"name": "Show", "next_episode_to_air": nxt}
+    monkeypatch.setattr(routes_calendar.tmdb, "get_details", details)
+    swipe(client, user, 7, "watched", media_type="tv")
+    client.patch("/swipe/tv/7", headers=user, json={"progress": "watching"})
+    swipe(client, user, 8, "watched", media_type="tv")       # past episode date: not listed
+    client.patch("/swipe/tv/8", headers=user, json={"progress": "watching"})
+    swipe(client, user, 9, "watched", media_type="tv")       # finished: not listed
+    client.patch("/swipe/tv/9", headers=user, json={"progress": "finished"})
+    text = client.get(link(client, user)).text
+    assert text.count("BEGIN:VEVENT") == 1 and "S2E4" in text and "UID:tv-7-ep-" in text

@@ -27,7 +27,7 @@ from database.models import TitleCache, utcnow
 BASE = "https://api.themoviedb.org/3"
 IMG = "https://image.tmdb.org/t/p"
 LANGS = {"en": "en-US", "fr": "fr-CA"}
-SLIM_VERSION = 5  # bump when _slim keeps new fields: older cached rows are refetched on open
+SLIM_VERSION = 6  # bump when _slim keeps new fields: older cached rows are refetched on open
 APPEND = "videos,credits,external_ids,keywords,reviews,watch/providers,recommendations"
 
 _client: httpx.AsyncClient | None = None
@@ -303,7 +303,7 @@ def _slim(raw: dict, media_type: str) -> dict:
         "id", "title", "name", "overview", "tagline", "poster_path", "backdrop_path",
         "release_date", "first_air_date", "runtime", "episode_run_time", "genres",
         "vote_average", "vote_count", "belongs_to_collection", "number_of_seasons",
-        "created_by", "status",
+        "created_by", "status", "next_episode_to_air",
     )
     return {
         **{k: raw.get(k) for k in keep},

@@ -20,12 +20,13 @@ FULL_AT = 100   # the fuller card (director, actor) appears
 MILESTONES = (25, 100, 500)
 DECADES = (1970, 1980, 1990, 2000, 2010, 2020)
 REWATCH_LOVER = 5
+STAR_WEIGHT = {5: 3, 4: 2}  # a title counts once, 4 stars twice, 5 stars three times
 
 
 def _rows(db: Session, user_id: int):
     return db.execute(
         select(UserTitle.media_type, UserTitle.tmdb_id, UserTitle.status, UserTitle.year,
-               UserTitle.genre_ids, UserTitle.rewatch).where(UserTitle.user_id == user_id)
+               UserTitle.genre_ids, UserTitle.rewatch, UserTitle.rating).where(UserTitle.user_id == user_id)
     ).all()
 
 
@@ -58,11 +59,14 @@ async def taste(response: Response, user: User = Depends(get_current_user), db: 
     response.headers["Cache-Control"] = "no-store"
     rows = await asyncio.to_thread(_rows, db, user.id)
     count = len(rows)
-    liked = [r for r in rows if r.status in ("watched", "want")]
+    # What the user keeps. A Seen title rated 1 or 2 stars was not liked, so it does not shape the taste.
+    liked = [r for r in rows if r.status in ("watched", "want") and not (r.rating and r.rating <= 2)]
     genre_count: Counter = Counter()
     decades: Counter = Counter()
     for r in liked:
-        genre_count.update(r.genre_ids or [])
+        # A loved title counts for more than a fine one.
+        for g in r.genre_ids or []:
+            genre_count[g] += STAR_WEIGHT.get(r.rating or 0, 1)
         if r.year and r.year.isdigit():
             decades[int(r.year) // 10 * 10] += 1
     names = await _genre_names(user.lang) if genre_count else {}
@@ -74,6 +78,7 @@ async def taste(response: Response, user: User = Depends(get_current_user), db: 
         "movies": sum(1 for r in liked if r.media_type == "movie"),
         "tv": sum(1 for r in liked if r.media_type == "tv"),
         "keep_percent": round(100 * len(liked) / count) if count else 0,
+        "stars": {n: sum(1 for r in rows if r.status == "watched" and r.rating == n) for n in range(5, 0, -1)},
         "people": [],
     }
     if count >= FULL_AT:

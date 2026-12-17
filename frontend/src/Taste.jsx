@@ -63,6 +63,20 @@ export default function Taste({ onClose, onMore }) {
               </ul>
             </section>
           )}
+          {d.stars && Object.values(d.stars).some((n) => n > 0) && (
+            <section className="taste__block">
+              <h3>{t('taste_stars')}</h3>
+              <ul className="taste__bars taste__bars--stars">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <li key={n}>
+                    <span aria-label={t('star_label', { n })}>{'★'.repeat(n)}</span>
+                    <i style={{ width: `${d.stars[n] ? Math.max(8, (d.stars[n] / Math.max(...Object.values(d.stars))) * 100) : 0}%` }} />
+                    <b>{d.stars[n]}</b>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <dl className="taste__facts">
             {d.decade && (
               <div><dt>{t('taste_decade')}</dt><dd>{t('taste_decade_val', { decade: d.decade })}</dd></div>

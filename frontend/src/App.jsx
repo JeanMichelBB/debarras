@@ -12,6 +12,7 @@ import Sort from './Sort.jsx'
 import Lists from './Lists.jsx'
 import Collections from './Collections.jsx'
 import Taste from './Taste.jsx'
+import FollowUp from './FollowUp.jsx'
 import Settings from './Settings.jsx'
 import DetailSheet from './DetailSheet.jsx'
 import { HistorySheet, PersonSheet, Trail } from './Explore.jsx'
@@ -32,6 +33,7 @@ export default function App() {
   const [onboarding, setOnboarding] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false) // a guest is offered to keep their progress
+  const [followUp, setFollowUp] = useState(null) // quick questions after a swipe: stars, why, series progress
   const [tasteOpen, setTasteOpen] = useState(false) // the taste card: at 25 swipes, again at 100, or from Settings
   const [panel, setPanel] = useState(null) // 'lists' | 'collections' | 'settings': the sheet opened from the bottom bar
   const [stack, setStack] = useState([]) // sheets opened on top of it: titles, people, history
@@ -129,6 +131,23 @@ export default function App() {
     }
   }, [user])
 
+  // After a Seen or Not now swipe, the follow-up questions appear. Want has none. Undo or the next swipe clears them.
+  useEffect(() => {
+    if (!user) return undefined
+    const onSwipe = (e) => {
+      const { status, item, source } = e.detail || {}
+      if (source !== 'deck') return
+      setFollowUp(status === 'want' ? null : { item, status, n: Math.random() })
+    }
+    const clear = () => setFollowUp(null)
+    window.addEventListener(EVT_SWIPE, onSwipe)
+    window.addEventListener(EVT_UNDO, clear)
+    return () => {
+      window.removeEventListener(EVT_SWIPE, onSwipe)
+      window.removeEventListener(EVT_UNDO, clear)
+    }
+  }, [user])
+
   // A guest is asked once, after 15 swipes, whether to keep their progress.
   const isGuest = !!user?.guest
   useEffect(() => {
@@ -184,6 +203,8 @@ export default function App() {
   const showCompanyPile = useCallback((c) => showPile('company', c.name, { company: c.id }), [showPile])
   // Coming soon is its own pile: it never mixes into the normal one. Up and left only; Seen is off.
   const showSoon = useCallback(() => showPile('soon', t('soon_open'), { source: 'soon', limit: 30 }), [showPile, t])
+  // The titles flagged "Worth a rewatch", as a pile of their own.
+  const showRewatch = useCallback(() => showPile('rewatch', t('l_rewatch_pile'), { source: 'rewatch', limit: 30 }), [showPile, t])
   const showTaste = useCallback(() => {
     setTasteOpen(false)
     showPile('taste', t('taste_title'), { source: 'related', limit: 20 })
@@ -244,6 +265,9 @@ export default function App() {
             <IconButton icon="gear" label={t('nav_settings')} on={panel === 'settings'} pill onClick={() => togglePanel('settings')} />
           </div>
         </motion.nav>
+        <AnimatePresence>
+          {followUp && !panel && stack.length === 0 && <FollowUp key={followUp.n} item={followUp.item} status={followUp.status} onDone={() => setFollowUp(null)} />}
+        </AnimatePresence>
         {showGuide && !panel && stack.length === 0 && <Tutorial onDone={() => { markTutorialSeen(); setShowGuide(false) }} />}
         <AnimatePresence>
           {aboutOpen && <AboutSheet key="about" onClose={() => setAboutOpen(false)} />}
@@ -251,7 +275,7 @@ export default function App() {
           {panel === 'lists' && (
             <Sheet key="lists" onClose={closeAll} title={t('nav_lists')} wide tall covered={stack.length > 0}>
               <h2 className="sheet__title">{t('nav_lists')}</h2>
-              <Lists openDetails={openDetails} guest={isGuest} onSave={() => setSaveOpen(true)} onCollections={() => openPanel('collections')} />
+              <Lists openDetails={openDetails} guest={isGuest} onSave={() => setSaveOpen(true)} onCollections={() => openPanel('collections')} onRewatch={showRewatch} />
             </Sheet>
           )}
           {panel === 'collections' && (

@@ -18,7 +18,7 @@ import routes_swipes
 import routes_titles
 import tmdb
 from database.connection import DATABASE_URL, SessionLocal, engine
-from database.migrate import add_missing_columns
+from database.migrate import upgrade
 from database.models import Base
 from tracing import setup_tracing
 
@@ -45,7 +45,7 @@ def init_database() -> None:
 async def lifespan(app: FastAPI):
     init_database()
     Base.metadata.create_all(bind=engine)
-    add_missing_columns(engine)
+    upgrade(engine)
     with SessionLocal() as db:
         login_posters.seed(db)
     warm = asyncio.create_task(tmdb.warm_loop()) if config.TMDB_WARM else None

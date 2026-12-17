@@ -7,6 +7,7 @@ import this app's exported CSV into an IMDb custom list by hand.
 import asyncio
 import csv
 import io
+import math
 import re
 import secrets
 from typing import Literal
@@ -35,8 +36,8 @@ CONST_RE = re.compile(r"^tt\d{5,12}$")
 
 
 def imdb_rating_to_ours(n: int) -> int:
-    """IMDb 1-10 -> 1 disliked, 2 fine, 3 loved."""
-    return 3 if n >= 8 else 2 if n >= 5 else 1
+    """IMDb 1-10 -> 1 to 5 stars."""
+    return min(5, max(1, math.ceil(n / 2)))
 
 
 def parse_imdb_csv(text: str) -> list[dict]:
@@ -60,8 +61,8 @@ def parse_imdb_csv(text: str) -> list[dict]:
 
 
 def letterboxd_rating_to_ours(x: float) -> int:
-    """Letterboxd 0.5-5 stars -> 1 disliked, 2 fine, 3 loved."""
-    return 3 if x >= 4 else 2 if x >= 2.5 else 1
+    """Letterboxd 0.5-5 stars (halves) -> 1 to 5 whole stars."""
+    return min(5, max(1, math.ceil(x)))
 
 
 def parse_letterboxd_csv(text: str) -> list[dict]:

@@ -101,6 +101,34 @@ async def _backfill(db: Session, rows: list[UserTitle], lang: str) -> None:
         db.commit()
 
 
+EPISODE_LINE = {"en": "New episode of a series you are watching.", "fr": "Nouvel épisode d'une série que vous suivez."}
+EPISODES_MAX = 25
+
+
+async def _episodes(db: Session, user: User, today: str) -> list[tuple[str, str, str, str]]:
+    """The next episode day of every series marked Still watching."""
+    rows = db.scalars(select(UserTitle).where(
+        UserTitle.user_id == user.id, UserTitle.media_type == "tv", UserTitle.progress == "watching")
+        .order_by(UserTitle.decided_at.desc()).limit(EPISODES_MAX)).all()
+    sem = asyncio.Semaphore(8)
+
+    async def one(r: UserTitle):
+        async with sem:
+            try:
+                data = await tmdb.get_details(db, "tv", r.tmdb_id, user.lang)
+            except HTTPException:
+                return None
+        nxt = data.get("next_episode_to_air") or {}
+        day = (nxt.get("air_date") or "")[:10]
+        if len(day) != 10 or day < today:
+            return None
+        label = f"S{nxt.get('season_number')}E{nxt.get('episode_number')}" if nxt.get("season_number") else ""
+        title = f"{r.title or data.get('name') or 'tv'} {label}".strip()
+        return (f"tv-{r.tmdb_id}-ep-{day}@{DOMAIN}", title, day, EPISODE_LINE.get(user.lang, EPISODE_LINE["en"]))
+
+    return [e for e in await asyncio.gather(*(one(r) for r in rows)) if e]
+
+
 @router.get("/calendar/{token}.ics", dependencies=[Depends(rate_limit("calendar-feed", 60, 3600))])
 async def feed(token: str, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.cal_token == token)) if len(token) >= 32 else None
@@ -115,6 +143,8 @@ async def feed(token: str, db: Session = Depends(get_db)):
         for r in sorted(rows, key=lambda r: r.release_date or "")
         if r.release_date and r.release_date >= today
     ]
+    events += await _episodes(db, user, today)
+    events.sort(key=lambda e: e[2])
     body = build_ics(events, "Débarras", datetime.now(timezone.utc))
     return Response(body, media_type="text/calendar; charset=utf-8",
                     headers={"Cache-Control": "private, max-age=900", "Content-Disposition": 'inline; filename="debarras.ics"'})

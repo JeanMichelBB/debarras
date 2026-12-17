@@ -13,7 +13,7 @@ from auth import get_current_user
 from database.connection import get_db
 from database.models import User, UserTitle
 from ratelimit import rate_limit
-from queue_builder import Filters, build_queue, build_soon
+from queue_builder import build_rewatch, Filters, build_queue, build_soon
 from tmdb import card
 
 router = APIRouter(tags=["titles"])
@@ -50,7 +50,7 @@ async def queue(
     year_max: int | None = Query(None, ge=1888, le=2100),
     min_rating: float | None = Query(None, ge=0, le=10),
     page: int = Query(1, ge=1, le=500),
-    source: Literal["mix", "related", "wild", "soon"] = "mix",
+    source: Literal["mix", "related", "wild", "soon", "rewatch"] = "mix",
     shuffle: bool = False,
     person: int | None = Query(None, ge=1),
     company: int | None = Query(None, ge=1),
@@ -62,6 +62,8 @@ async def queue(
     if source == "soon":
         decided = await asyncio.to_thread(_decided, db, user.id)
         return await build_soon(user, limit, page=min(page, 50), skip=decided | _exclude(exclude))
+    if source == "rewatch":
+        return await build_rewatch(db, user, limit, page=min(page, 50))
     filters = Filters(
         media_type=media_type, genres=_int_set(genres, "genres"),
         year_min=year_min, year_max=year_max, min_rating=min_rating,
@@ -93,6 +95,8 @@ async def title_details(
         "my_status": mine.status if mine else None,
         "my_rating": mine.rating if mine else None,
         "my_rewatch": bool(mine.rewatch) if mine else False,
+        "my_progress": mine.progress if mine else None,
+        "my_reason": mine.not_now_reason if mine else None,
     }
 
 

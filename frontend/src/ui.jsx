@@ -9,6 +9,18 @@ export function Stamp({ status, className = '', style }) {
   return <span className={`stamp stamp--${status} ${className}`} style={style}>{t(`st_${status}`)}</span>
 }
 
+/** Five stars, one tap. Tapping the star that is already chosen keeps it (a rating is never cleared by accident). */
+export function Stars({ value = 0, onChange }) {
+  const { t } = useApp()
+  return (
+    <span className="stars" role="radiogroup">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={t('star_label', { n })} className={n <= (value || 0) ? 'on' : ''} onClick={() => onChange(n)}>★</button>
+      ))}
+    </span>
+  )
+}
+
 export function Poster({ src, title, eager = false }) {
   const [failed, setFailed] = useState(false)
   if (!src || failed) {

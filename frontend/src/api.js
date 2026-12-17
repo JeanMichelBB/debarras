@@ -92,7 +92,7 @@ export const api = {
   // swipes
   swipe: (body) => request('/swipe', { method: 'POST', body }),
   undo: (mt, id) => request(`/swipe/${mt}/${id}`, { method: 'DELETE' }),
-  setRewatch: (mt, id, rewatch) => request(`/swipe/${mt}/${id}`, { method: 'PATCH', body: { rewatch } }),
+  setDetails: (mt, id, patch) => request(`/swipe/${mt}/${id}`, { method: 'PATCH', body: patch }),
   swipes: (params) => request('/swipes', { query: params }),
   stats: () => request('/swipes/stats'),
   // insights, collections, calendar

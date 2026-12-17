@@ -7,6 +7,7 @@ excluded. v1 treats "not_now" like any decided title; resurfacing them is phase 
 
 import asyncio
 import random
+from collections import Counter
 from types import SimpleNamespace
 from datetime import date as _date, timedelta
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import tmdb
-from database.models import User, UserTitle
+from database.models import User, UserTitle, utcnow
 from tmdb import card
 
 SEED_COUNT = 3        # most recent liked titles used to seed related picks
@@ -25,6 +26,11 @@ PER_PERSON = 6        # titles taken per director / actor / recommendation list
 MIN_VOTES = 50        # skip near-unrated entries (cutscene compilations, stubs, bad data)
 FRESH_UNTIL = 30      # a user with fewer decided titles still gets the well-known picks first
 MAX_FILLER_PAGES = 4  # filler pages fetched per call when many titles are already decided
+SEED_POOL = 12        # recent liked titles the seeds are drawn from, 5 stars most likely
+LATER_DAYS = 21       # a "Maybe later" title comes back after this many days
+REWATCH_DAYS = 180    # a "Worth a rewatch" title comes back after this many days
+BACK_PER_CALL = 3     # titles brought back in one first page
+AVOID_AT = 3          # "Not interested" titles of one genre before the genre is left out
 
 
 @dataclass
@@ -195,20 +201,92 @@ async def _filler_page(lang: str, filters: Filters, page: int, mainstream: bool 
     return out
 
 
-def _load_state(db: Session, user_id: int, seed_count: int) -> tuple[set[tuple[str, int]], list]:
-    """Two quick queries, run in a worker thread so the event loop keeps serving other users."""
+def seed_weight(rating: int | None) -> int:
+    """How likely a liked title is to seed the pile. Five stars most, four stars more than the rest."""
+    return {5: 4, 4: 3}.get(rating or 0, 2)
+
+
+def pick_seeds(pool: list, n: int, rng: random.Random | None = None) -> list:
+    """Draw n titles from the recent liked ones, without repeats, by star weight."""
+    rng = rng or random
+    pool = list(pool)
+    out = []
+    while pool and len(out) < n:
+        pick = rng.choices(pool, weights=[seed_weight(r.rating) for r in pool])[0]
+        pool.remove(pick)
+        out.append(pick)
+    return out
+
+
+def avoided_genres(not_interested: list[list[int]], liked: list[list[int]]) -> set[int]:
+    """Genres the user keeps saying "Not interested" to, and likes less than they refuse."""
+    no = Counter(g for ids in not_interested for g in ids or [])
+    yes = Counter(g for ids in liked for g in ids or [])
+    return {g for g, n in no.items() if n >= AVOID_AT and n > yes[g]}
+
+
+def mostly_avoided(genre_ids: list[int], avoided: set[int]) -> bool:
+    return bool(genre_ids and avoided) and sum(1 for g in genre_ids if g in avoided) * 2 > len(genre_ids)
+
+
+def _load_state(db: Session, user_id: int, seed_count: int, extras: bool = False) -> tuple[set[tuple[str, int]], list, set[int], list]:
+    """Quick queries, run in a worker thread so the event loop keeps serving other users.
+
+    Returns decided keys, seeds, genres to leave out, and titles that are due to come back."""
     decided = {
         (r.media_type, r.tmdb_id)
         for r in db.execute(select(UserTitle.media_type, UserTitle.tmdb_id).where(UserTitle.user_id == user_id))
     }
-    seeds = db.scalars(
+    pool = db.scalars(
         select(UserTitle)
         .where(UserTitle.user_id == user_id, UserTitle.status.in_(("watched", "want")))
-        .where((UserTitle.rating.is_(None)) | (UserTitle.rating > 1))
+        .where((UserTitle.rating.is_(None)) | (UserTitle.rating >= 3))  # 1 or 2 stars: not a good seed
+        .where((UserTitle.progress.is_(None)) | (UserTitle.progress != "dropped"))
         .order_by(UserTitle.decided_at.desc())
-        .limit(seed_count)
+        .limit(SEED_POOL)
     ).all() if seed_count else []
-    return decided, seeds
+    seeds = pick_seeds(pool, seed_count)
+    avoided: set[int] = set()
+    due: list = []
+    if extras:
+        ni = [r[0] for r in db.execute(select(UserTitle.genre_ids).where(
+            UserTitle.user_id == user_id, UserTitle.status == "not_now", UserTitle.not_now_reason == "not_interested"))]
+        if len(ni) >= AVOID_AT:
+            liked = [r[0] for r in db.execute(select(UserTitle.genre_ids).where(
+                UserTitle.user_id == user_id, UserTitle.status.in_(("watched", "want"))))]
+            avoided = avoided_genres(ni, liked)
+        now = utcnow()
+        later = db.scalars(select(UserTitle).where(
+            UserTitle.user_id == user_id, UserTitle.status == "not_now", UserTitle.not_now_reason == "later",
+            UserTitle.decided_at < now - timedelta(days=LATER_DAYS)).order_by(UserTitle.decided_at).limit(BACK_PER_CALL)).all()
+        again = db.scalars(select(UserTitle).where(
+            UserTitle.user_id == user_id, UserTitle.status == "watched", UserTitle.rewatch.is_(True),
+            UserTitle.decided_at < now - timedelta(days=REWATCH_DAYS)).order_by(UserTitle.decided_at).limit(BACK_PER_CALL)).all()
+        due = [(r, "Back from Maybe later") for r in later] + [(r, "Worth a rewatch") for r in again]
+    return decided, seeds, avoided, due
+
+
+async def _cards_for(db: Session, rows: list[tuple[UserTitle, str]], lang: str) -> list[dict]:
+    """Cards for saved titles, from the cached details. A title TMDb cannot give is left out."""
+    async def one(row: UserTitle, reason: str):
+        try:
+            data = await tmdb.get_details(db, row.media_type, row.tmdb_id, lang)
+        except HTTPException:
+            return None
+        c = card(data, row.media_type, reason)
+        c["genres"] = [g["name"] for g in (data.get("genres") or []) if isinstance(g, dict)][:2]
+        return c if c["poster"] else None
+    return [c for c in await asyncio.gather(*(one(r, why) for r, why in rows)) if c]
+
+
+async def build_rewatch(db: Session, user: User, limit: int, page: int = 1) -> dict:
+    """The titles the user flagged "Worth a rewatch", oldest decision first."""
+    def load():
+        return db.scalars(select(UserTitle).where(
+            UserTitle.user_id == user.id, UserTitle.status == "watched", UserTitle.rewatch.is_(True))
+            .order_by(UserTitle.decided_at).limit(limit).offset((page - 1) * limit)).all()
+    rows = await asyncio.to_thread(load)
+    return {"cards": await _cards_for(db, [(r, "Worth a rewatch") for r in rows], user.lang), "next_page": page + 1}
 
 
 async def _genre_names(lang: str) -> dict[int, str]:
@@ -228,7 +306,9 @@ async def build_queue(
         filters, source = Filters(), "related"
     if like:  # "more like this title": related to that one title only, ignoring saved filters
         filters, source = Filters(), "related"
-    decided, found = await asyncio.to_thread(_load_state, db, user.id, 0 if like or source == "wild" else SEED_COUNT)
+    explicit = bool(like or person or company)
+    decided, found, avoided, due = await asyncio.to_thread(
+        _load_state, db, user.id, 0 if like or source == "wild" else SEED_COUNT, not explicit and source != "wild")
     skip = decided | (exclude or set())
     fresh = len(decided) < FRESH_UNTIL  # new user: start with titles everyone knows
     genre_names = await _genre_names(lang)
@@ -278,12 +358,20 @@ async def build_queue(
                 return
             if key in skip or key in seen or c["media_type"] not in ("movie", "tv"):
                 continue
+            if not explicit and mostly_avoided(raw.get("genre_ids") or [], avoided):
+                continue  # the user keeps saying "Not interested" to these genres
             if not raw.get("poster_path") or not is_released(raw) or (raw.get("vote_count") or 0) < MIN_VOTES or not filters.accepts(raw, c["media_type"]):
                 continue
             seen.add(key)
             c["genres"] = [genre_names[g] for g in (raw.get("genre_ids") or []) if g in genre_names][:2]
             queue.append(c)
 
+    if due and page == 1:  # titles that are due to come back go first, once
+        for c in await _cards_for(db, due, lang):
+            key = (c["media_type"], c["tmdb_id"])
+            if key not in (exclude or set()) and key not in seen and len(queue) < cap:
+                seen.add(key)
+                queue.append(c)
     take(candidates)
     next_page = page
     for p in range(page, page + (MAX_FILLER_PAGES if source != "related" else 0)):

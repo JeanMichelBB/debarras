@@ -10,7 +10,7 @@ import { loadListsPrefs, saveListsSort } from './storage.js'
 import { useApp } from './ctx.jsx'
 
 const CHIPS = ['all', 'want', 'watched', 'not_now']
-const SORTS = ['recent', 'az', 'year']
+const SORTS = ['recent', 'az', 'year', 'stars']
 const PAGE = 48
 
 function ImportPanel({ onDone }) {
@@ -95,10 +95,11 @@ function ImportPanel({ onDone }) {
 // Dev only: add ?loading to the address to hold the list skeleton for testing.
 const HOLD_LOADING = import.meta.env.DEV && new URLSearchParams(window.location.search).has('loading')
 
-export default function Lists({ openDetails, guest = false, onSave, onCollections }) {
+export default function Lists({ openDetails, guest = false, onSave, onCollections, onRewatch }) {
   const { t, lang, notify, errorText } = useApp()
   const [chip, setChip] = useState('want') // opens on Want: that is the backlog
   const [rewatchOnly, setRewatchOnly] = useState(false)
+  const [watchingOnly, setWatchingOnly] = useState(false) // series marked Still watching
   const [sort, setSort] = useState(() => (SORTS.includes(loadListsPrefs().sort) ? loadListsPrefs().sort : 'recent'))
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
@@ -124,7 +125,7 @@ export default function Lists({ openDetails, guest = false, onSave, onCollection
       const my = ++gen.current
       setLoading(true)
       try {
-        const res = await api.swipes({ status, q: dq, limit: PAGE, offset: reset ? 0 : countRef.current, sort, rewatch: rewatchOnly ? 'true' : '' })
+        const res = await api.swipes({ status, q: dq, limit: PAGE, offset: reset ? 0 : countRef.current, sort, rewatch: rewatchOnly ? 'true' : '', progress: watchingOnly ? 'watching' : '' })
         if (my !== gen.current) return
         setItems((cur) => (reset ? res.items : [...cur, ...res.items]))
         setTotal(res.total)
@@ -134,7 +135,7 @@ export default function Lists({ openDetails, guest = false, onSave, onCollection
         if (my === gen.current) setLoading(false)
       }
     },
-    [status, dq, sort, rewatchOnly, notify, errorText],
+    [status, dq, sort, rewatchOnly, watchingOnly, notify, errorText],
   )
 
   const loadStats = useCallback(() => api.stats().then(setStats).catch(() => {}), [])
@@ -204,11 +205,21 @@ export default function Lists({ openDetails, guest = false, onSave, onCollection
         </select>
         <button type="button" className="btn btn--ghost" onClick={doExport} disabled={!total}>{t('l_export')}</button>
       </div>
-      {(rewatchOnly || (stats?.rewatch ?? 0) > 0) && (
+      {(rewatchOnly || watchingOnly || (stats?.rewatch ?? 0) > 0 || (stats?.watching ?? 0) > 0) && (
         <div className="lists__filters">
-          <button type="button" className={`chip rewatch${rewatchOnly ? ' on' : ''}`} aria-pressed={rewatchOnly} onClick={() => setRewatchOnly((v) => !v)}>
-            {t('l_rewatch')}{stats ? ` ${stats.rewatch}` : ''}
-          </button>
+          {(watchingOnly || (stats?.watching ?? 0) > 0) && (
+            <button type="button" className={`chip${watchingOnly ? ' on' : ''}`} aria-pressed={watchingOnly} onClick={() => setWatchingOnly((v) => !v)}>
+              {t('l_watching')}{stats ? ` ${stats.watching}` : ''}
+            </button>
+          )}
+          {(rewatchOnly || (stats?.rewatch ?? 0) > 0) && (
+            <button type="button" className={`chip rewatch${rewatchOnly ? ' on' : ''}`} aria-pressed={rewatchOnly} onClick={() => setRewatchOnly((v) => !v)}>
+              {t('l_rewatch')}{stats ? ` ${stats.rewatch}` : ''}
+            </button>
+          )}
+          {(stats?.rewatch ?? 0) > 0 && onRewatch && (
+            <button type="button" className="chip" onClick={onRewatch}>{t('l_rewatch_pile')}</button>
+          )}
         </div>
       )}
 
@@ -219,7 +230,8 @@ export default function Lists({ openDetails, guest = false, onSave, onCollection
           <motion.li key={`${it.media_type}:${it.tmdb_id}`} {...listItem(i % 24)}>
             <button type="button" className="tile" onClick={() => openDetails(it, it.status)} aria-label={it.title}>
               <Poster src={it.poster} title={it.title} />
-              {it.status === 'watched' && it.rating === 3 && <span className="tile__loved" aria-hidden="true" />}
+              {it.status === 'watched' && it.rating && <span className="tile__loved" role="img" aria-label={t('star_label', { n: it.rating })}>★{it.rating}</span>}
+              {it.status === 'watched' && it.progress && it.media_type === 'tv' && it.progress !== 'finished' && <span className="tile__prog">{t(`p_${it.progress}`)}</span>}
               {shown === 'all' && <span className={`tile__st tile__st--${it.status}`}>{t(`st_${it.status}`)}</span>}
               {it.rewatch && <span className="tile__again" title={t('d_rewatch')} aria-label={t('d_rewatch')}>↻</span>}
               {it.status === 'want' && isUpcoming(it.release_date) && <span className="tile__soon">{fmtDate(it.release_date, lang)}</span>}

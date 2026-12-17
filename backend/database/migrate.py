@@ -38,3 +38,15 @@ def add_missing_columns(engine: Engine) -> list[str]:
                 with engine.begin() as conn:
                     conn.execute(text(f"CREATE UNIQUE INDEX `uq_{table.name}_{col.name}` ON `{table.name}` (`{col.name}`)"))
     return done
+
+
+def upgrade(engine: Engine) -> list[str]:
+    """add_missing_columns, plus one-time data fixes that go with a new column."""
+    done = add_missing_columns(engine)
+    if "user_titles.not_now_reason" in done:
+        # Ratings were 1 disliked, 2 fine, 3 loved. They are now 1 to 5 stars: 1, 3 and 5.
+        # Runs only on the start that adds the column, so a rating is never converted twice.
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE user_titles SET rating = CASE rating WHEN 2 THEN 3 WHEN 3 THEN 5 ELSE rating END"
+                              " WHERE rating IS NOT NULL"))
+    return done

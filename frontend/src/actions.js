@@ -22,10 +22,10 @@ export async function commitSwipe(status, item, source = 'deck') {
   return saved
 }
 
-/** Flag a Seen title as worth a rewatch, or clear the flag. */
-export async function setRewatch(item, rewatch) {
-  const saved = await api.setRewatch(item.media_type, item.tmdb_id, rewatch)
-  emit(EVT_REWATCH, { item, rewatch })
+/** Follow-up to a decision: { rating, rewatch, progress } for Seen, { not_now_reason } for Not now. */
+export async function setDetails(item, patch) {
+  const saved = await api.setDetails(item.media_type, item.tmdb_id, patch)
+  emit(EVT_REWATCH, { item, patch })
   return saved
 }
 

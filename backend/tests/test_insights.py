@@ -95,3 +95,10 @@ def test_collection_detail_in_release_order_with_my_status(client, user):
     assert [i["status"] for i in d["items"]] == ["watched", None, "want"]
     assert (d["seen"], d["total"]) == (1, 3)
     assert client.get("/collections/nope", headers=user).status_code == 404
+
+
+def test_low_rated_seen_titles_do_not_shape_the_taste(client, user):
+    many(client, user, 25, "watched", 100, genre_ids=[18], year="1994", rating=5)
+    many(client, user, 10, "watched", 200, genre_ids=[35], year="2010", rating=2)  # seen, did not like
+    t = client.get("/me/taste", headers=user).json()
+    assert [g["name"] for g in t["genres"]] == ["Drama"] and t["decade"] == 1990

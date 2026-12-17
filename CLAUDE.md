@@ -76,6 +76,18 @@ How items 16 to 23 work (as built):
 - 22: `GET/POST/DELETE /me/calendar` and public `GET /calendar/{token}.ics`. A new link replaces the old one.
 - 23: Letterboxd CSV (found on TMDb by title and year) and IMDb CSV share `POST /import`. Trakt import (`POST /import/trakt`, public profiles) is off until the secret `TRAKT_CLIENT_ID` is set (free app at trakt.tv/oauth/applications).
 
+- Follow-up bar (built): after a Seen or Not now swipe, an optional bar shows for 7 seconds. Seen: 1 to 5 stars, "Worth a rewatch", and for a series Finished, Still watching or Dropped. Not now: Never heard of it, Not interested or Maybe later. Want has none. The same fields are in the detail sheet. `PATCH /swipe/{type}/{id}` saves them. Ratings are 1 to 5 stars (old 1, 2, 3 became 1, 3, 5 at the first start). 1 or 2 stars and Dropped series do not seed the pile and do not shape the taste card. 
+
+How the answers change the app (built):
+- Pile seeds: drawn at random from the last 12 liked titles, by weight (5 stars 4, 4 stars 3, others 2). 1 or 2 stars and Dropped never seed.
+- Not interested: a genre is left out of the pile (not for "More like this", person or studio piles) after 3 such titles in it, if they outnumber the liked titles of that genre. A card is dropped when more than half of its genres are left out.
+- Maybe later returns after 21 days, Worth a rewatch after 180 days (by `decided_at`, so a new swipe resets the clock). Up to 3 come first on page 1 of the normal pile. Never heard of it has no effect (skipped on purpose).
+- Rewatch pile: `source=rewatch`, opened from the Lists "Swipe the rewatch pile" chip.
+- Lists: star pill on Seen tiles, sort "Most stars", chip "Still watching" (`progress=watching`, count in `/swipes/stats` as `watching`).
+- Taste card: genre bars weight 5 stars x3 and 4 stars x2; `stars` counts 5 to 1 shown as bars.
+- Calendar feed: next episode day of each series marked Still watching (`next_episode_to_air`, cache version 6, max 25 series).
+- Not built: badges for stars/finished series, and stars/progress in CSV export and import.
+
 Not recommended for now (off purpose or large effort). Keep for later, only if users ask:
 24. **Public profiles and sharing.** Opt-in, private by default, share chosen items only (badges, top genres, collection progress), no free text, no full lists, shareable badge or taste image. Needs privacy settings (Law 25 / GDPR).
 25. **Features unlocked by swipe count.** Do not lock anything. The taste card at 25 swipes already gives the same feeling. If used at all, lock only new features, never Lists, export, filters or import.

@@ -33,7 +33,7 @@ def test_swipe_flow_edit_and_undo(client, user):
     item = client.get("/swipes", headers=user).json()["items"][0]
     assert item["status"] == "want" and item["rating"] is None  # rating only kept for watched
 
-    assert client.get("/swipes/stats", headers=user).json() == {"watched": 0, "want": 1, "not_now": 0, "rewatch": 0}
+    assert client.get("/swipes/stats", headers=user).json() == {"watched": 0, "want": 1, "not_now": 0, "rewatch": 0, "watching": 0}
     assert client.delete("/swipe/movie/1", headers=user).status_code == 204
     assert client.delete("/swipe/movie/1", headers=user).status_code == 404
     assert client.get("/swipes", headers=user).json()["total"] == 0
@@ -42,7 +42,7 @@ def test_swipe_flow_edit_and_undo(client, user):
 def test_swipe_validation(client, user):
     assert swipe(client, user, 1, "maybe").status_code == 422
     assert swipe(client, user, 1, "watched", media_type="book").status_code == 422
-    assert swipe(client, user, 1, "watched", rating=4).status_code == 422
+    assert swipe(client, user, 1, "watched", rating=6).status_code == 422
     assert swipe(client, user, 0, "watched").status_code == 422
     assert swipe(client, user, 1, "watched", year="20x1").status_code == 422
 
@@ -90,7 +90,7 @@ def test_import_ratings_maps_ratings_and_reports(client, user):
     assert (job["imported"], job["not_found"], job["skipped"], job["done"]) == (4, 1, 0, 5)
 
     items = {i["tmdb_id"]: i for i in client.get("/swipes", headers=user, params={"limit": 100}).json()["items"]}
-    assert items[1]["rating"] == 3 and items[2]["rating"] == 2 and items[3]["rating"] == 1  # 9->loved, 6->fine, 3->disliked
+    assert items[1]["rating"] == 5 and items[2]["rating"] == 3 and items[3]["rating"] == 2  # IMDb 9, 6, 3 -> stars
     assert items[1]["imdb_id"] == "tt0000001" and items[1]["title"] == "Movie 1"
     assert items[5001]["media_type"] == "tv"
 
@@ -229,7 +229,7 @@ def test_import_letterboxd_csv_finds_titles_by_name_and_year(client, user):
     job = wait_job(client, user, r.json()["job_id"])
     assert (job["imported"], job["not_found"]) == (2, 1)
     items = {i["tmdb_id"]: i for i in client.get("/swipes", headers=user).json()["items"]}
-    assert items[1]["rating"] == 3 and items[2]["rating"] == 1 and items[1]["status"] == "watched"
+    assert items[1]["rating"] == 5 and items[2]["rating"] == 2 and items[1]["status"] == "watched"  # 4.5 and 2 stars
 
 
 def test_import_letterboxd_watchlist_has_no_rating_column(client, user):
@@ -278,7 +278,7 @@ def test_trakt_import_brings_seen_ratings_and_watchlist(client, user, monkeypatc
     job = wait_job(client, user, r.json()["job_id"])
     assert job["imported"] == 4
     items = {(i["media_type"], i["tmdb_id"]): i for i in client.get("/swipes", headers=user).json()["items"]}
-    assert items[("movie", 1)]["status"] == "watched" and items[("movie", 1)]["rating"] == 3
+    assert items[("movie", 1)]["status"] == "watched" and items[("movie", 1)]["rating"] == 5
     assert items[("movie", 3)]["status"] == "want"
     assert items[("tv", 5001)]["status"] == "watched"
 
@@ -290,3 +290,54 @@ def test_trakt_import_errors(client, user, monkeypatch):
     _trakt(monkeypatch)
     assert client.post("/import/trakt", headers=user, json={"username": "bad name!"}).status_code == 422
     assert client.post("/import/trakt", headers=user, json={"username": "private"}).status_code == 400
+
+
+# ── follow-up to a decision: stars, series progress, reason ───────────────────
+def patch(client, headers, mt, i, **body):
+    return client.patch(f"/swipe/{mt}/{i}", headers=headers, json=body)
+
+
+def test_stars_can_be_set_after_the_swipe_and_changed(client, user):
+    swipe(client, user, 1, "watched")
+    assert patch(client, user, "movie", 1, rating=4).json()["rating"] == 4
+    assert patch(client, user, "movie", 1, rating=2).json()["rating"] == 2
+    assert patch(client, user, "movie", 1, rating=6).status_code == 422
+    swipe(client, user, 1, "want")  # leaves Seen: the stars go away
+    assert client.get("/swipes", headers=user).json()["items"][0]["rating"] is None
+
+
+def test_series_progress_only_for_seen_series(client, user):
+    swipe(client, user, 1, "watched", media_type="tv")
+    swipe(client, user, 2, "watched")
+    swipe(client, user, 3, "want", media_type="tv")
+    assert patch(client, user, "tv", 1, progress="watching").json()["progress"] == "watching"
+    assert patch(client, user, "tv", 1, progress="half").status_code == 422
+    assert patch(client, user, "movie", 2, progress="finished").status_code == 409   # a movie has no progress
+    assert patch(client, user, "tv", 3, progress="finished").status_code == 409      # not Seen
+    swipe(client, user, 1, "not_now", media_type="tv")
+    items = {i["tmdb_id"]: i for i in client.get("/swipes", headers=user).json()["items"] if i["media_type"] == "tv"}
+    assert items[1]["progress"] is None
+
+
+def test_not_now_reason_only_for_not_now_and_cleared_on_change(client, user):
+    swipe(client, user, 1, "not_now")
+    swipe(client, user, 2, "want")
+    assert patch(client, user, "movie", 1, not_now_reason="not_interested").json()["not_now_reason"] == "not_interested"
+    assert patch(client, user, "movie", 1, not_now_reason="nope").status_code == 422
+    assert patch(client, user, "movie", 2, not_now_reason="later").status_code == 409
+    assert patch(client, user, "movie", 1, rating=3).status_code == 409  # not Seen
+    swipe(client, user, 1, "want")
+    assert [i for i in client.get("/swipes", headers=user).json()["items"] if i["tmdb_id"] == 1][0]["not_now_reason"] is None
+
+
+def test_details_show_my_follow_up(client, user):
+    swipe(client, user, 1, "watched", media_type="tv")
+    patch(client, user, "tv", 1, rating=4, progress="dropped", rewatch=True)
+    d = client.get("/titles/tv/1", headers=user).json()
+    assert (d["my_rating"], d["my_progress"], d["my_rewatch"]) == (4, "dropped", True)
+
+
+def test_import_star_mappings():
+    import routes_io
+    assert [routes_io.imdb_rating_to_ours(n) for n in (1, 2, 3, 5, 6, 8, 9, 10)] == [1, 1, 2, 3, 3, 4, 5, 5]
+    assert [routes_io.letterboxd_rating_to_ours(x) for x in (0.5, 1, 2.5, 3.5, 4, 4.5, 5)] == [1, 1, 3, 4, 4, 5, 5]

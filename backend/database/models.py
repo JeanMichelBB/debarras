@@ -118,8 +118,12 @@ class UserTitle(Base):
     year: Mapped[str | None] = mapped_column(String(4), nullable=True)
     poster_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(10))
-    # 1 = disliked, 2 = fine, 3 = loved. Only meaningful for status "watched".
+    # 1 to 5 stars. Only meaningful for status "watched". (Before 2026-12 it was 1 disliked, 2 fine, 3 loved.)
     rating: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    # Why a title was put aside: "unknown" (never heard of it), "not_interested", "later". Only for "not_now".
+    not_now_reason: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Where the user is in a series marked Seen: "finished", "watching", "dropped". Only for TV.
+    progress: Mapped[str | None] = mapped_column(String(10), nullable=True)
     # A flag on a Seen title, not a status. Cleared when the title leaves Seen.
     rewatch: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"))
     # TMDb genre ids and the release date, saved at swipe time (taste card, calendar feed).

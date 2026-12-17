@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
-import { commitSwipe, removeSwipe, setRewatch } from './actions.js'
+import { commitSwipe, removeSwipe, setDetails } from './actions.js'
+import FollowFields from './FollowFields.jsx'
 import { fmtDate, isUpcoming } from './format.js'
 import { Poster, Sheet, Spinner } from './ui.jsx'
-import { motion } from 'framer-motion'
-import { Expandable, fadeUp } from './motion.jsx'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Expandable, base, fadeUp, leave } from './motion.jsx'
 import { TitleRow } from './Explore.jsx'
 import { useApp } from './ctx.jsx'
 
@@ -185,7 +186,8 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
   const [failed, setFailed] = useState(false)
   const [trailer, setTrailer] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [rewatch, setRewatchOn] = useState(false)
+  const [chosen, setChosen] = useState(undefined) // the decision made in this sheet; undefined = none yet
+  const [follow, setFollow] = useState({}) // my stars, rewatch flag, series progress, reason
 
   const [tries, setTries] = useState(0) // bumped by "Try again"
 
@@ -198,7 +200,7 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
     // A one-off network or TMDb hiccup should not show an error: retry once quietly first.
     const loadDetails = (retriesLeft) =>
       api.details(item.media_type, item.tmdb_id)
-        .then((r) => { if (live) { setD(r); setRewatchOn(!!r.my_rewatch) } })
+        .then((r) => { if (live) { setD(r); setFollow({ rating: r.my_rating, rewatch: !!r.my_rewatch, progress: r.my_progress, not_now_reason: r.my_reason }) } })
         .catch((e) => {
           if (!live) return
           if (retriesLeft > 0 && e?.code !== 'session') timer = setTimeout(() => loadDetails(retriesLeft - 1), 700)
@@ -214,24 +216,27 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
     }
   }, [item.media_type, item.tmdb_id, tries])
 
+  // The sheet stays open after a decision, so the follow-up questions can open under the buttons, with no timer.
   const act = async (next) => {
+    if (next === cur) return // the same decision again would wipe the stars and the other answers
     setBusy(true)
     try {
       await commitSwipe(next, item, 'sheet')
-      onClose()
+      setChosen(next)
+      setFollow({})
     } catch (e) {
       notify(errorText(e, 'save_failed'), 'error')
     } finally {
       setBusy(false)
     }
   }
-  const toggleRewatch = async () => {
-    const next = !rewatch
-    setRewatchOn(next)
+  const pick = async (patch) => {
+    const before = follow
+    setFollow({ ...follow, ...patch })
     try {
-      await setRewatch(item, next)
+      await setDetails(item, patch)
     } catch (e) {
-      setRewatchOn(!next)
+      setFollow(before)
       notify(errorText(e, 'save_failed'), 'error')
     }
   }
@@ -248,7 +253,8 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
   }
 
   const upcoming = isUpcoming(d?.release_date) // not out yet: it cannot be Seen
-  const cur = d ? d.my_status : status // the server knows the saved status even when the sheet was opened from history
+  const saved = d ? d.my_status : status // the server knows the saved status even when the sheet was opened from history
+  const cur = chosen !== undefined ? chosen : saved
   const runtime = d?.runtime ? t('d_runtime', { n: d.runtime }) : null
   const seasons = d?.number_of_seasons ? (d.number_of_seasons === 1 ? t('d_season') : t('d_seasons', { n: d.number_of_seasons })) : null
   const director = d?.crew?.filter((c) => c.job === 'Director').map((c) => c.name)
@@ -289,11 +295,18 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
         ))}
       </div>
       {upcoming && <p className="muted small">{t('d_not_out')} {t('d_out_on', { date: fmtDate(d.release_date, lang) })}</p>}
-      {cur === 'watched' && (
-        <button type="button" className={`chip rewatch${rewatch ? ' on' : ''}`} aria-pressed={rewatch} onClick={toggleRewatch}>
-          {t('d_rewatch')}
-        </button>
-      )}
+      <div className="dropwrap">
+        <AnimatePresence initial={false}>
+          {(cur === 'watched' || cur === 'not_now') && (
+            <motion.div key={cur} className="drop" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1, transition: base }} exit={{ height: 0, opacity: 0, transition: leave }}>
+              <div className="drop__in">
+                <p className="muted small">{t(cur === 'watched' ? 'fu_q_seen' : 'fu_q_not_now')}</p>
+                <FollowFields item={item} status={cur} values={follow} onPick={pick} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
       <button type="button" className="btn btn--ghost btn--block btn--withicon" onClick={() => onSimilar(item)}>
         <span>{t('d_similar')}</span>
         <img src="/logo-mark-2.svg" alt="" />
