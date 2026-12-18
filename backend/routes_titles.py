@@ -90,6 +90,7 @@ async def title_details(
         "companies": data.get("companies", []),
         "videos": data.get("videos", []),
         "reviews": data.get("reviews", []),
+        "backdrops": data.get("backdrops", []),
         "providers": (data.get("providers") or {}).get(user.region),
         "region": user.region,
         "my_status": mine.status if mine else None,

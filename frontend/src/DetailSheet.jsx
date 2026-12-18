@@ -7,6 +7,7 @@ import { Poster, Sheet, Spinner } from './ui.jsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Expandable, base, fadeUp, leave } from './motion.jsx'
 import { TitleRow } from './Explore.jsx'
+import { Banners, Photos, BANNER_COUNT } from './DetailMedia.jsx'
 import { useApp } from './ctx.jsx'
 
 const PROVIDER_GROUPS = [
@@ -260,10 +261,14 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
   const director = d?.crew?.filter((c) => c.job === 'Director').map((c) => c.name)
   const creator = d?.crew?.filter((c) => c.job === 'Creator').map((c) => c.name)
   const trailerKey = d?.videos?.[0]?.key
+  const pics = d?.backdrops || []
+  const banners = pics.slice(0, BANNER_COUNT)
+  const photos = pics.slice(BANNER_COUNT)
 
   return (
     <Sheet onClose={onClose} title={item.title} wide head={head} covered={covered}>
-      <header className="detail__head">
+      <Banners items={banners} title={item.title} />
+      <header className={`detail__head${banners.length ? ' detail__head--banner' : ''}`}>
         <div className="detail__poster"><Poster src={item.poster} title={item.title} eager /></div>
         <div>
           <h2 className="detail__title">{item.title}</h2>
@@ -344,6 +349,8 @@ export default function DetailSheet({ item, status, onClose, onSimilar, onPerson
               )}
             </motion.section>
           )}
+
+          <Photos items={photos} title={item.title} />
 
           <Providers providers={d.providers} region={d.region} />
 

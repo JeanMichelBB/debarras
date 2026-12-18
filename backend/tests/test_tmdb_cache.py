@@ -97,3 +97,22 @@ def test_writing_the_same_title_twice_does_not_fail():
     tmdb._write_cached("movie", 5, "en", {"v": tmdb.SLIM_VERSION, "n": 2})  # the second one updates
     with SessionLocal() as s:
         assert s.get(TitleCache, ("movie", 5, "en")).data["n"] == 2
+
+
+def test_backdrops_put_the_main_banner_first_and_clean_pictures_before_ones_with_text():
+    raw = {
+        "backdrop_path": "/main.jpg",
+        "images": {"backdrops": [
+            {"file_path": "/text.jpg", "iso_639_1": "en", "vote_average": 9},
+            {"file_path": "/clean_low.jpg", "iso_639_1": None, "vote_average": 3},
+            {"file_path": "/clean_high.jpg", "iso_639_1": None, "vote_average": 7},
+            {"file_path": "/main.jpg", "iso_639_1": None, "vote_average": 5},
+        ]},
+    }
+    out = tmdb._backdrops(raw)
+    assert [b["banner"].rsplit("/", 1)[1] for b in out] == ["main.jpg", "clean_high.jpg", "clean_low.jpg", "text.jpg"]
+    assert out[0]["thumb"].endswith("/w300/main.jpg") and out[0]["full"].endswith("/w1280/main.jpg")
+
+
+def test_backdrops_are_empty_when_the_title_has_no_images():
+    assert tmdb._backdrops({}) == []

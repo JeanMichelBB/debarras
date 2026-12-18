@@ -144,6 +144,7 @@ const en = {
   f_reset: 'Reset',
 
   d_trailer: 'Watch trailer',
+  d_photos: 'Photos',
   d_where: 'Where to watch in {region}',
   d_stream: 'Stream',
   d_rent: 'Rent',
@@ -433,6 +434,7 @@ const fr = {
   f_reset: 'Réinitialiser',
 
   d_trailer: 'Voir la bande-annonce',
+  d_photos: 'Photos',
   d_where: 'Où regarder : {region}',
   d_stream: 'En diffusion',
   d_rent: 'Location',

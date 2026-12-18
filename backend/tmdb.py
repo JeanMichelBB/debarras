@@ -27,8 +27,11 @@ from database.models import TitleCache, utcnow
 BASE = "https://api.themoviedb.org/3"
 IMG = "https://image.tmdb.org/t/p"
 LANGS = {"en": "en-US", "fr": "fr-CA"}
-SLIM_VERSION = 6  # bump when _slim keeps new fields: older cached rows are refetched on open
-APPEND = "videos,credits,external_ids,keywords,reviews,watch/providers,recommendations"
+SLIM_VERSION = 7  # bump when _slim keeps new fields: older cached rows are refetched on open
+APPEND = "videos,credits,external_ids,keywords,reviews,watch/providers,recommendations,images"
+# Banners without text first: the language "null" means a clean picture.
+IMAGE_LANGS = "en,fr,null"
+MAX_BACKDROPS = 9
 
 _client: httpx.AsyncClient | None = None
 _mem: "OrderedDict[str, tuple[float, dict]]" = OrderedDict()  # key -> (expires at, data), least recently used first
@@ -287,6 +290,19 @@ def _crew(raw: dict, credits: dict, jobs: set[str]) -> list[dict]:
     return out
 
 
+def _backdrops(raw: dict) -> list[dict]:
+    """Banners and photos for the detail sheet: the title's own banner first, then the best-rated others, clean ones before ones with text."""
+    imgs = (raw.get("images") or {}).get("backdrops") or []
+    main = raw.get("backdrop_path")
+    rest = [i for i in imgs if i.get("file_path") and i["file_path"] != main]
+    rest.sort(key=lambda i: (i.get("iso_639_1") is not None, -(i.get("vote_average") or 0)))
+    paths = ([main] if main else []) + [i["file_path"] for i in rest]
+    return [
+        {"banner": poster_url(p, "w780"), "thumb": poster_url(p, "w300"), "full": poster_url(p, "w1280")}
+        for p in paths[:MAX_BACKDROPS]
+    ]
+
+
 def _slim(raw: dict, media_type: str) -> dict:
     """Keep only what the app uses, so title_cache rows stay small."""
     ext = raw.get("external_ids") or {}
@@ -331,6 +347,7 @@ def _slim(raw: dict, media_type: str) -> dict:
             for r in (raw.get("reviews") or {}).get("results", [])[:5]
         ],
         "providers": _providers(raw),
+        "backdrops": _backdrops(raw),
         "recommendations": [_item(p) for p in ((raw.get("recommendations") or {}).get("results") or [])[:20]],
     }
 
@@ -365,7 +382,7 @@ async def get_details(db: Session, media_type: str, tmdb_id: int, lang: str = "e
         return cached[0]
 
     try:
-        raw = await tmdb_get(f"/{media_type}/{tmdb_id}", {"append_to_response": APPEND}, lang=lang, cache=False, hi=hi)
+        raw = await tmdb_get(f"/{media_type}/{tmdb_id}", {"append_to_response": APPEND, "include_image_language": IMAGE_LANGS}, lang=lang, cache=False, hi=hi)
     except HTTPException as e:
         if cached and e.status_code != 404:
             return cached[0]  # stale beats failing
