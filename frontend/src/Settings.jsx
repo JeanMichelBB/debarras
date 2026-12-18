@@ -64,7 +64,7 @@ function CalendarFeed() {
   )
 }
 
-export default function Settings({ user, setLang, refreshUser, signOut, onShowGuide, onHistory, onTaste, onClose, covered }) {
+export default function Settings({ user, onSave, setLang, refreshUser, signOut, onShowGuide, onHistory, onTaste, onClose, covered }) {
   const { t, lang, notify, errorText } = useApp()
   const [passkeys, setPasskeys] = useState([])
   const [codes, setCodes] = useState(null)
@@ -169,6 +169,14 @@ export default function Settings({ user, setLang, refreshUser, signOut, onShowGu
 
       <CalendarFeed />
 
+      {user.guest ? (
+        <div className="setting">
+          <h2>{t('s_guest')}</h2>
+          <p className="muted">{t('s_guest_text')}</p>
+          <button type="button" className="btn btn--primary" onClick={onSave}>{t('save_cta')}</button>
+        </div>
+      ) : (
+        <>
       <div className="setting">
         <h2>{t('s_passkeys')}</h2>
         <ul className="rows">
@@ -191,18 +199,23 @@ export default function Settings({ user, setLang, refreshUser, signOut, onShowGu
         <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirmCodes(true)}>{t('s_codes_new')}</button>
       </div>
 
+        </>
+      )}
+
       <div className="setting">
         <button type="button" className="btn btn--ghost" onClick={onShowGuide}>{t('s_guide')}</button>
       </div>
 
-      <div className="setting">
-        <button type="button" className="btn btn--ghost" onClick={signOut}>{t('s_signout')}</button>
-      </div>
+      {!user.guest && (
+        <div className="setting">
+          <button type="button" className="btn btn--ghost" onClick={signOut}>{t('s_signout')}</button>
+        </div>
+      )}
 
       <div className="setting setting--danger">
-        <h2>{t('s_delete')}</h2>
-        <p>{t('s_delete_warn')}</p>
-        <button type="button" className="btn btn--danger" onClick={() => setShowDelete(true)}>{t('s_delete')}</button>
+        <h2>{t(user.guest ? 's_erase' : 's_delete')}</h2>
+        <p>{t(user.guest ? 's_erase_warn' : 's_delete_warn')}</p>
+        <button type="button" className="btn btn--danger" onClick={() => setShowDelete(true)}>{t(user.guest ? 's_erase' : 's_delete')}</button>
       </div>
 
       <div className="setting">
@@ -231,9 +244,9 @@ export default function Settings({ user, setLang, refreshUser, signOut, onShowGu
       )}
 
       {showDelete && (
-        <Sheet key="delete" onClose={() => setShowDelete(false)} title={t('s_delete')}>
-          <h2 className="sheet__title">{t('s_delete')}</h2>
-          <p>{t('s_delete_warn')}</p>
+        <Sheet key="delete" onClose={() => setShowDelete(false)} title={t(user.guest ? 's_erase' : 's_delete')}>
+          <h2 className="sheet__title">{t(user.guest ? 's_erase' : 's_delete')}</h2>
+          <p>{t(user.guest ? 's_erase_warn' : 's_delete_warn')}</p>
           <label className="field">
             <span>{t('s_delete_type', { word })}</span>
             <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />

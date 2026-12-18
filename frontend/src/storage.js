@@ -53,16 +53,24 @@ export const loadListsPrefs = () => ({
 export const saveListsTab = (v) => localStorage.setItem('debarras_lists_tab', v)
 export const saveListsSort = (v) => localStorage.setItem('debarras_lists_sort', v)
 
-// Guest accounts: after a few swipes the app asks once whether to keep the progress.
+// Guest accounts: the app asks whether to keep the progress after 15 swipes,
+// then reminds again after every 20 more swipes until the guest creates a passkey.
 const GUEST_SWIPES_KEY = 'debarras_guest_swipes'
-const SAVE_ASKED_KEY = 'debarras_save_asked'
+const SAVE_ASKED_AT_KEY = 'debarras_save_asked_at'
+export const SAVE_FIRST_AT = 15
+export const SAVE_REMIND_EVERY = 20
 export const bumpGuestSwipes = () => {
   const n = Number(localStorage.getItem(GUEST_SWIPES_KEY) || 0) + 1
   localStorage.setItem(GUEST_SWIPES_KEY, String(n))
   return n
 }
-export const wasSaveAsked = () => localStorage.getItem(SAVE_ASKED_KEY) === '1'
-export const markSaveAsked = () => localStorage.setItem(SAVE_ASKED_KEY, '1')
+/** True when it is time to ask (or ask again). The old "asked" flag counts as asked at swipe 15. */
+export const saveAskDue = (swipes) => {
+  const at = localStorage.getItem(SAVE_ASKED_AT_KEY)
+  if (at === null) return swipes >= (localStorage.getItem('debarras_save_asked') === '1' ? SAVE_FIRST_AT + SAVE_REMIND_EVERY : SAVE_FIRST_AT)
+  return swipes - Number(at) >= SAVE_REMIND_EVERY
+}
+export const markSaveAsked = (swipes) => localStorage.setItem(SAVE_ASKED_AT_KEY, String(swipes))
 
 // Taste card: shown once at 25 swipes and once more at 100 (kept per device).
 const TASTE_SEEN_KEY = 'debarras_taste_seen'

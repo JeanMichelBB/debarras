@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, getToken, setOnUnauthorized, setToken } from './api.js'
 import { normalizeLang, translate } from './i18n.js'
-import { bumpGuestSwipes, isOnboarded, isTutorialSeen, loadLang, markSaveAsked, markTasteSeen, markTutorialSeen, pushHistory, resetTutorial, saveLang, tasteSeen, wasSaveAsked } from './storage.js'
+import { bumpGuestSwipes, isOnboarded, isTutorialSeen, loadLang, markSaveAsked, markTasteSeen, saveAskDue, markTutorialSeen, pushHistory, resetTutorial, saveLang, tasteSeen } from './storage.js'
 import { EVT_SWIPE, EVT_UNDO } from './actions.js'
 import { AppCtx } from './ctx.jsx'
 import AuthScreen from './AuthScreen.jsx'
@@ -21,19 +21,29 @@ import { base, snap, soft } from './motion.jsx'
 import { IconButton, Sheet, Toast } from './ui.jsx'
 import { AboutSheet } from './Credits.jsx'
 import SaveProgress from './SaveProgress.jsx'
+import Nudge from './Nudge.jsx'
 
 // Dev only: add ?skeleton to the address to hold the full-app skeleton for testing.
 const HOLD_SKELETON = import.meta.env.DEV && new URLSearchParams(window.location.search).has('skeleton')
+
+// Dev only: add ?onboarding to the address to open the first-run filters page for testing.
+const FORCE_ONBOARDING = import.meta.env.DEV && new URLSearchParams(window.location.search).has('onboarding')
+
+// Dev only: add ?taste or ?save to the address to show that nudge at once.
+const FORCE_TASTE = import.meta.env.DEV && new URLSearchParams(window.location.search).has('taste')
+const FORCE_SAVE = import.meta.env.DEV && new URLSearchParams(window.location.search).has('save')
 
 export default function App() {
   const [lang, setLangState] = useState(() => normalizeLang(loadLang()))
   const [token, setTokenState] = useState(getToken())
   const [user, setUser] = useState(null)
   const [bootError, setBootError] = useState(false)
-  const [onboarding, setOnboarding] = useState(false)
+  const [onboarding, setOnboarding] = useState(FORCE_ONBOARDING)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [saveNudge, setSaveNudge] = useState(FORCE_SAVE) // the passkey offer is a small card too, not a sheet
   const [saveOpen, setSaveOpen] = useState(false) // a guest is offered to keep their progress
   const [followUp, setFollowUp] = useState(null) // quick questions after a swipe: stars, why, series progress
+  const [tasteNudge, setTasteNudge] = useState(FORCE_TASTE) // a small card over the pile offers the taste card; it never blocks a swipe
   const [tasteOpen, setTasteOpen] = useState(false) // the taste card: at 25 swipes, again at 100, or from Settings
   const [panel, setPanel] = useState(null) // 'lists' | 'collections' | 'settings': the sheet opened from the bottom bar
   const [stack, setStack] = useState([]) // sheets opened on top of it: titles, people, history
@@ -118,7 +128,7 @@ export default function App() {
         const level = total >= 100 ? 100 : total >= 25 ? 25 : 0
         if (level > tasteSeen()) {
           markTasteSeen(level)
-          setTasteOpen(true)
+          setTasteNudge(true)
         }
       }).catch(() => {})
     }
@@ -148,14 +158,20 @@ export default function App() {
     }
   }, [user])
 
-  // A guest is asked once, after 15 swipes, whether to keep their progress.
+  // The taste card and the save prompt come first: they clear the follow-up bar instead of sitting under it.
+  useEffect(() => {
+    if (tasteOpen || saveOpen || aboutOpen) setFollowUp(null)
+  }, [tasteOpen, saveOpen, aboutOpen])
+
+  // A guest is asked after 15 swipes whether to keep their progress, then reminded after every 20 more.
   const isGuest = !!user?.guest
   useEffect(() => {
-    if (!isGuest || wasSaveAsked()) return undefined
+    if (!isGuest) return undefined
     const onSwipe = () => {
-      if (bumpGuestSwipes() >= 15) {
-        markSaveAsked()
-        setSaveOpen(true)
+      const n = bumpGuestSwipes()
+      if (saveAskDue(n)) {
+        markSaveAsked(n)
+        setSaveNudge(true)
       }
     }
     window.addEventListener(EVT_SWIPE, onSwipe)
@@ -266,7 +282,14 @@ export default function App() {
           </div>
         </motion.nav>
         <AnimatePresence>
-          {followUp && !panel && stack.length === 0 && <FollowUp key={followUp.n} item={followUp.item} status={followUp.status} onDone={() => setFollowUp(null)} />}
+          {tasteNudge && !panel && stack.length === 0 && !tasteOpen && !saveOpen && !aboutOpen ? (
+            <Nudge key="taste-nudge" title={t('taste_nudge')} hint={t('taste_nudge_hint')} onOpen={() => { setTasteNudge(false); setTasteOpen(true) }} onDone={() => setTasteNudge(false)} />
+          ) : saveNudge && !tasteNudge && !panel && stack.length === 0 && !tasteOpen && !saveOpen && !aboutOpen ? (
+            <Nudge key="save-nudge" icon="↑" ms={12000} title={t('save_title')} hint={t('save_nudge_hint')} onOpen={() => { setSaveNudge(false); setSaveOpen(true) }} onDone={() => setSaveNudge(false)} />
+          ) : null}
+        </AnimatePresence>
+        <AnimatePresence>
+          {followUp && !panel && stack.length === 0 && !tasteOpen && !saveOpen && !aboutOpen && <FollowUp key={followUp.n} item={followUp.item} status={followUp.status} onDone={() => setFollowUp(null)} />}
         </AnimatePresence>
         {showGuide && !panel && stack.length === 0 && <Tutorial onDone={() => { markTutorialSeen(); setShowGuide(false) }} />}
         <AnimatePresence>
@@ -285,7 +308,7 @@ export default function App() {
             </Sheet>
           )}
           {panel === 'settings' && (
-            <Settings key="settings" user={user} setLang={setLang} refreshUser={refreshUser} signOut={signOut} onClose={closeAll} covered={stack.length > 0}
+            <Settings key="settings" onSave={() => setSaveOpen(true)} user={user} setLang={setLang} refreshUser={refreshUser} signOut={signOut} onClose={closeAll} covered={stack.length > 0}
               onHistory={() => push({ type: 'history', name: t('h_title'), icon: null })}
               onTaste={() => setTasteOpen(true)}
               onShowGuide={() => { resetTutorial(); setShowGuide(true); closeAll() }} />
