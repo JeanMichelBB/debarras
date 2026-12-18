@@ -10,7 +10,7 @@ resources:
 
 images:
   - name: jeanmichelbb/debarras-fe
-    newTag: 0000000015-05ff30172b1339d1b514c3114eb81413a7c525ad
+    newTag: 0000000016-91603cc95c3ac0c5b4e0bfd4cd7af9cba577c7aa
     newName: jeanmichelbb/debarras-fe
   - name: jeanmichelbb/debarras-be
     newTag: 0000000013-e7052b976b5a3b493224657e9dc48e2bb5313900
