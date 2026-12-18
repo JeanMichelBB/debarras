@@ -554,11 +554,13 @@ progress { width: 100%; height: 8px; accent-color: var(--ink-watched); }
   position: fixed; z-index: 44; left: 50%; width: min(92vw, 420px);
   top: calc(var(--top-h) + var(--safe-t, 0px) + 2px); display: flex; align-items: center;
   border-radius: 16px; background: linear-gradient(135deg, #2b3a52, #1f2c42);
-  box-shadow: 0 0 0 1.5px rgba(240, 183, 64, 0.6), 0 0 22px rgba(240, 183, 64, 0.22), 0 10px 26px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1.5px rgba(240, 183, 64, 0.22), 0 0 22px rgba(240, 183, 64, 0.2), 0 10px 26px rgba(0, 0, 0, 0.45); /* a dim ring; the bright border above it runs out */
 }
 .nudge__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 10px; border: 0; background: none; color: var(--text); text-align: left; }
 .nudge__badge { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(145deg, #ffd86b, #e8a423); color: #3a2605; font-size: 1.05rem; box-shadow: 0 2px 8px rgba(232, 164, 35, 0.45); }
 .nudge__text { display: grid; gap: 0; min-width: 0; line-height: 1.25; }
 .nudge__text strong { font-size: 0.9375rem; }
 .nudge__text span { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nudge__ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.nudge__ring path { fill: none; stroke: rgb(240, 183, 64); stroke-width: 1.5px; stroke-linecap: round; } /* the border itself is the timer */
 .nudge__x { flex: none; width: 40px; align-self: stretch; border: 0; background: none; color: var(--muted); font-size: 1.3rem; }

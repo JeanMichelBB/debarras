@@ -285,7 +285,7 @@ export default function App() {
           {tasteNudge && !panel && stack.length === 0 && !tasteOpen && !saveOpen && !aboutOpen ? (
             <Nudge key="taste-nudge" title={t('taste_nudge')} hint={t('taste_nudge_hint')} onOpen={() => { setTasteNudge(false); setTasteOpen(true) }} onDone={() => setTasteNudge(false)} />
           ) : saveNudge && !tasteNudge && !panel && stack.length === 0 && !tasteOpen && !saveOpen && !aboutOpen ? (
-            <Nudge key="save-nudge" icon="↑" ms={12000} title={t('save_title')} hint={t('save_nudge_hint')} onOpen={() => { setSaveNudge(false); setSaveOpen(true) }} onDone={() => setSaveNudge(false)} />
+            <Nudge key="save-nudge" icon="↑" title={t('save_title')} hint={t('save_nudge_hint')} onOpen={() => { setSaveNudge(false); setSaveOpen(true) }} onDone={() => setSaveNudge(false)} />
           ) : null}
         </AnimatePresence>
         <AnimatePresence>
