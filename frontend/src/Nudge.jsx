@@ -13,18 +13,18 @@ export default function Nudge({ icon = '★', title, hint, ms = 4000, onOpen, on
   const ring = useRef(null)
   const box = useRef(null)
   const [paths, setPaths] = useState(null)
-  // Two lines run from the top middle down both sides to the bottom middle. They shrink back from the bottom.
+  // Two lines run from the left middle over the top and under the bottom to the right middle. They shrink back from the right.
   useLayoutEffect(() => {
     const w = box.current.offsetWidth, h = box.current.offsetHeight // layout size: the entrance scale must not count
-    const o = 0.75, r = 15.25, c = w / 2, R = w - o, B = h - o
+    const o = 0.75, r = 15.25, R = w - o, B = h - o, m = h / 2
     setPaths([
-      `M${c} ${o}H${R - r}A${r} ${r} 0 0 1 ${R} ${o + r}V${B - r}A${r} ${r} 0 0 1 ${R - r} ${B}H${c}`,
-      `M${c} ${o}H${o + r}A${r} ${r} 0 0 0 ${o} ${o + r}V${B - r}A${r} ${r} 0 0 0 ${o + r} ${B}H${c}`,
+      `M${o} ${m}V${o + r}A${r} ${r} 0 0 1 ${o + r} ${o}H${R - r}A${r} ${r} 0 0 1 ${R} ${o + r}V${m}`,
+      `M${o} ${m}V${B - r}A${r} ${r} 0 0 0 ${o + r} ${B}H${R - r}A${r} ${r} 0 0 0 ${R} ${B - r}V${m}`,
     ])
   }, [])
   useEffect(() => {
     const id = setTimeout(() => done.current(), ms)
-    // The border runs out from the bottom middle toward the top middle.
+    // The border runs out from the right toward the left.
     const as = [...(ring.current?.querySelectorAll('path') || [])].map((p) => p.animate?.([{ strokeDashoffset: 0 }, { strokeDashoffset: 1 }], { duration: ms, easing: 'linear', fill: 'forwards' }))
     return () => {
       clearTimeout(id)

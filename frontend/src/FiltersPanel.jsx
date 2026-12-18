@@ -38,6 +38,7 @@ export default function FiltersPanel({ value, onApply, onClose }) {
 
   return (
     <Sheet onClose={onClose} title={t('filters')}>
+      <div className="filterpanel">
       <h2 className="sheet__title">{t('filters')}</h2>
 
       <fieldset className="field">
@@ -95,6 +96,7 @@ export default function FiltersPanel({ value, onApply, onClose }) {
       <div className="actions">
         <button type="button" className="btn btn--ghost" onClick={() => setF({ ...EMPTY_FILTERS })}>{t('f_reset')}</button>
         <button type="button" className="btn btn--primary" onClick={() => onApply(f)}>{t('f_apply')}</button>
+      </div>
       </div>
     </Sheet>
   )
