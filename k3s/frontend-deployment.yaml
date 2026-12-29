@@ -16,7 +16,7 @@ spec:
       containers:
         - name: debarras-frontend
           image: jeanmichelbb/debarras-fe:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
           resources:

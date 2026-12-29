@@ -17,7 +17,8 @@ spec:
     spec:
       initContainers:
         - name: wait-for-mysql
-          image: busybox
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
           command: ['sh', '-c', 'until nc -z mysql 3306; do echo "Waiting for MySQL..."; sleep 3; done']
           resources:
             requests:
@@ -29,7 +30,7 @@ spec:
       containers:
         - name: debarras-backend
           image: jeanmichelbb/debarras-be:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8002
           envFrom:
